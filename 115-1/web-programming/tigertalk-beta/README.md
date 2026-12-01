@@ -15,6 +15,14 @@ PHP + MySQL backend (XAMPP) with a TypeScript/Next.js frontend.
 - **AI providers**: OpenAI and Anthropic, switchable per message. API keys
   live only in `backend/config.php` (never committed).
 
+Pushes to `main` that touch `frontend/` or `backend/` auto-rebuild a ready
+to deploy zip via GitHub Actions and publish it to this repo's
+[Releases](../../../releases/tag/tigertalk-beta-build) page (tag
+`tigertalk-beta-build`, overwritten each run). If you just want to run the
+app without a dev setup: download that zip, unzip it, copy
+`backend/config.example.php` to `backend/config.php` and fill in the DB +
+API key, then drop the unzipped contents straight into XAMPP's `htdocs/`.
+
 ## Directory layout
 
 ```

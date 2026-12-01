@@ -1,0 +1,68 @@
+name: Release TigerTalk Beta build
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/release-tigertalk-beta.yml'
+      - '115-1/web-programming/tigertalk-beta/frontend/**'
+      - '115-1/web-programming/tigertalk-beta/backend/**'
+  workflow_dispatch:
+
+concurrency:
+  group: release-tigertalk-beta
+  cancel-in-progress: false
+
+permissions:
+  contents: write
+
+jobs:
+  build-and-release:
+    name: Build static export and publish rolling release
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: 115-1/web-programming/tigertalk-beta
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: 115-1/web-programming/tigertalk-beta/frontend/package-lock.json
+
+      # 跟 deploy.sh/deploy.mjs 做的事完全一樣：靜態匯出 Next.js，
+      # 複製進 backend/，結果就是可以整包丟進 XAMPP htdocs 的資料夾。
+      - name: Install frontend dependencies
+        working-directory: 115-1/web-programming/tigertalk-beta/frontend
+        run: npm ci
+
+      - name: Build static export and merge into backend/
+        working-directory: 115-1/web-programming/tigertalk-beta/frontend
+        run: npm run deploy
+
+      # config.php（真實金鑰）跟 uploads/（使用者檔案）本來就被 .gitignore
+      # 排除、CI checkout 不會有，這裡的 -x 是多一層保險。
+      - name: Package backend/ as a zip
+        run: |
+          cd backend
+          zip -r ../tigertalk-beta.zip . -x 'config.php' 'uploads/*'
+
+      # 固定 tag，每次 push 都覆蓋同一個 release 的 zip，
+      # 不會愈堆愈多——這個 repo 之後其他專案要發 release 用別的 tag 就好。
+      - name: Publish rolling release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: tigertalk-beta-build
+          name: 'TigerTalk Beta — latest build'
+          make_latest: false
+          body: |
+            自動建置，對應 commit ${{ github.sha }}。
+
+            下載 `tigertalk-beta.zip`，解壓縮後把裡面的內容直接丟進 XAMPP 的
+            `htdocs/`。記得把 `config.example.php` 複製成 `config.php`，
+            填入資料庫連線與 AI provider 的 API Key 後才能用。
+          files: 115-1/web-programming/tigertalk-beta/tigertalk-beta.zip
