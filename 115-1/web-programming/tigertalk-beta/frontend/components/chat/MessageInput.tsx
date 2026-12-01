@@ -1,6 +1,7 @@
 'use client';
 
 import {
+  useEffect,
   useMemo,
   useRef,
   useState,
@@ -53,6 +54,17 @@ export function MessageInput({
   const fileInputRef = useRef<HTMLInputElement>(null);
   // dragenter/dragleave 也會在子元素間觸發，用計數器才能正確判斷是否真的離開外框
   const dragDepthRef = useRef(0);
+
+  // blob URL 要手動 revoke 才不會一直佔記憶體；但送出後訊息還在用它顯示樂觀畫面
+  // （見 submit() 的 previewAttachments），不能馬上 revoke，先全部追蹤起來，
+  // 移除/上傳失敗時個別清掉，其餘留到輸入框卸載（離開對話）時一次清。
+  const createdUrlsRef = useRef<Set<string>>(new Set());
+  useEffect(() => {
+    return () => {
+      createdUrlsRef.current.forEach((url) => URL.revokeObjectURL(url));
+      createdUrlsRef.current.clear();
+    };
+  }, []);
 
   // 類似終端機的歷史訊息回顧：上下鍵切換；null 代表正在編輯草稿、不在瀏覽歷史
   const [historyIndex, setHistoryIndex] = useState<number | null>(null);
@@ -150,6 +162,7 @@ export function MessageInput({
     for (const file of files) {
       const localId = `${file.name}-${Date.now()}-${Math.random()}`;
       const previewUrl = URL.createObjectURL(file);
+      createdUrlsRef.current.add(previewUrl);
       setPending((prev) => [
         ...prev,
         { localId, previewUrl, uploading: true, attachment: null },
@@ -167,6 +180,8 @@ export function MessageInput({
         );
       } catch (err) {
         setPending((prev) => prev.filter((p) => p.localId !== localId));
+        URL.revokeObjectURL(previewUrl);
+        createdUrlsRef.current.delete(previewUrl);
         setUploadError(
           err instanceof ApiRequestError
             ? err.message
@@ -198,7 +213,14 @@ export function MessageInput({
   }
 
   function removePending(localId: string) {
-    setPending((prev) => prev.filter((p) => p.localId !== localId));
+    setPending((prev) => {
+      const target = prev.find((p) => p.localId === localId);
+      if (target) {
+        URL.revokeObjectURL(target.previewUrl);
+        createdUrlsRef.current.delete(target.previewUrl);
+      }
+      return prev.filter((p) => p.localId !== localId);
+    });
   }
 
   function hasDraggedFiles(event: DragEvent<HTMLDivElement>) {

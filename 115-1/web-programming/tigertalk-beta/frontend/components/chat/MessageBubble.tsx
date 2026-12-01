@@ -61,6 +61,8 @@ type MessageBubbleProps = {
   highlighted: boolean;
   highlightTerm?: string;
   isGenerating: boolean;
+  // 公開分享頁用：隱藏編輯／重新產生／切換分支，只留複製。
+  readOnly?: boolean;
 };
 
 function svgToDataUrl(svg: string): string {
@@ -84,8 +86,7 @@ function formatMessageTimestamp(iso: string): string {
   });
 }
 
-// <img> 要求 SVG 是合法 XML，串流中途截斷的 SVG 會有未閉合標籤；
-// 這裡補上缺的結束標籤，讓畫面能即時顯示目前已收到的部分
+// 串流中途的 SVG 常有未閉合標籤，但 <img> 要求合法 XML，這裡補上缺的結束標籤才能即時顯示
 function closeUnclosedXmlTags(xml: string): string {
   const stack: string[] = [];
   const n = xml.length;
@@ -378,6 +379,9 @@ function MermaidPreview({
   useEffect(() => {
     let cancelled = false;
     const instance = mermaidPlugin.getMermaid({
+      // 明確釘住 strict（套件預設也是，但不依賴它）：避免升級後預設跑掉，
+      // 讓下面的 dangerouslySetInnerHTML 被 AI 回應內容注入腳本。
+      securityLevel: 'strict',
       theme: mode === 'dark' ? 'dark' : 'default',
     });
     instance
@@ -585,6 +589,7 @@ export function MessageBubble({
   highlighted,
   highlightTerm,
   isGenerating,
+  readOnly = false,
 }: MessageBubbleProps) {
   const { user } = useAuth();
   const { mode } = useColorMode();
@@ -646,7 +651,7 @@ export function MessageBubble({
       <ContextMenu>
         <ContextMenuTrigger disabled={editing} asChild>
           <div
-            className="flex max-w-[min(90%,48rem)] gap-2"
+            className={`flex w-[90%] min-w-50 max-w-3xl gap-2 ${isUser ? 'justify-end' : ''}`}
             onContextMenu={handleContentContextMenu}
           >
             {!isUser && (
@@ -659,7 +664,7 @@ export function MessageBubble({
               </Avatar>
             )}
 
-            <div className="min-w-0">
+            <div className={`min-w-0 ${isUser ? '' : 'w-full'}`}>
               {!isUser && (
                 <span className="mb-1 block text-xs font-semibold text-muted">
                   {message.model ?? '助理'}
@@ -756,7 +761,8 @@ export function MessageBubble({
                 <div
                   className={`mt-1 flex items-center gap-0.5 opacity-0 pointer-events-none transition-opacity group-hover:pointer-events-auto group-hover:opacity-100 group-focus-within:pointer-events-auto group-focus-within:opacity-100 ${isUser ? 'justify-end' : ''}`}
                 >
-                  {message.siblingCount != null &&
+                  {!readOnly &&
+                    message.siblingCount != null &&
                     message.siblingCount > 1 &&
                     message.siblingIds != null &&
                     message.siblingIndex != null && (
@@ -797,7 +803,7 @@ export function MessageBubble({
                     </IconButton>
                   </Tooltip>
 
-                  {isUser && (
+                  {!readOnly && isUser && (
                     <Tooltip label="編輯並重新產生">
                       <IconButton
                         size="sm"
@@ -811,7 +817,7 @@ export function MessageBubble({
                     </Tooltip>
                   )}
 
-                  {!isUser && showRegenerate && (
+                  {!readOnly && !isUser && showRegenerate && (
                     <Tooltip label="重新產生回覆">
                       <IconButton size="sm" onClick={onRegenerate}>
                         <RotateCcw size={14} />
@@ -838,7 +844,7 @@ export function MessageBubble({
             <Copy size={14} />
             複製
           </ContextMenuItem>
-          {isUser && (
+          {!readOnly && isUser && (
             <ContextMenuItem
               onSelect={() => {
                 setEditValue(message.content);
@@ -849,7 +855,7 @@ export function MessageBubble({
               編輯並重新產生
             </ContextMenuItem>
           )}
-          {!isUser && showRegenerate && (
+          {!readOnly && !isUser && showRegenerate && (
             <ContextMenuItem onSelect={onRegenerate}>
               <RotateCcw size={14} />
               重新產生回覆

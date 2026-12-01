@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { API_BASE, apiGet, apiPost } from '@/lib/api';
 import { streamSSE } from '@/lib/sse';
+import { errorMessage, useToast } from '@/lib/toast-context';
 import type { Attachment, Message } from '@/lib/types';
 
 // "temp-" 開頭的 id 不會跟真的 UUID 撞到，等伺服器回傳正式 id 前先暫用。
@@ -39,6 +40,7 @@ export function useChatStream(
   const [hasMoreOlder, setHasMoreOlder] = useState(false);
   const [loadingOlder, setLoadingOlder] = useState(false);
   const abortRef = useRef<AbortController | null>(null);
+  const { showError } = useToast();
 
   const refreshMessages = useCallback(async () => {
     if (conversationId == null) return;
@@ -66,13 +68,18 @@ export function useChatStream(
           setHasMoreOlder(data.hasMore);
         }
       })
+      .catch((err) => {
+        if (!cancelled) {
+          showError(errorMessage(err, '載入對話內容失敗，請重新整理頁面'));
+        }
+      })
       .finally(() => {
         if (!cancelled) setLoadingHistory(false);
       });
     return () => {
       cancelled = true;
     };
-  }, [conversationId]);
+  }, [conversationId, showError]);
 
   const loadOlderMessages = useCallback(async () => {
     if (conversationId == null || messages.length === 0 || !hasMoreOlder) {
@@ -86,10 +93,12 @@ export function useChatStream(
       );
       setMessages((prev) => [...data.messages, ...prev]);
       setHasMoreOlder(data.hasMore);
+    } catch (err) {
+      showError(errorMessage(err, '載入更早的訊息失敗，請再試一次'));
     } finally {
       setLoadingOlder(false);
     }
-  }, [conversationId, messages, hasMoreOlder]);
+  }, [conversationId, messages, hasMoreOlder, showError]);
 
   // 一頁一頁往回抓，直到找到目標訊息或抓到底；用區域變數累積，
   // 不是每頁都 setState，避免抓很多頁時重複 render。找不到就讓外部改走 switchBranch。
@@ -101,26 +110,30 @@ export function useChatStream(
       if (current.some((m) => m.id === targetId)) return true;
 
       let more = hasMoreOlder;
-      while (more) {
-        const oldestId = current[0]?.id;
-        if (oldestId == null) break;
-        const data = await apiGet<{ messages: Message[]; hasMore: boolean }>(
-          `/messages/list.php?conversationId=${conversationId}&beforeId=${oldestId}&limit=50`,
-        );
-        if (data.messages.length === 0) {
-          more = false;
-          break;
+      try {
+        while (more) {
+          const oldestId = current[0]?.id;
+          if (oldestId == null) break;
+          const data = await apiGet<{ messages: Message[]; hasMore: boolean }>(
+            `/messages/list.php?conversationId=${conversationId}&beforeId=${oldestId}&limit=50`,
+          );
+          if (data.messages.length === 0) {
+            more = false;
+            break;
+          }
+          current = [...data.messages, ...current];
+          more = data.hasMore;
+          if (data.messages.some((m) => m.id === targetId)) break;
         }
-        current = [...data.messages, ...current];
-        more = data.hasMore;
-        if (data.messages.some((m) => m.id === targetId)) break;
+      } catch (err) {
+        showError(errorMessage(err, '搜尋訊息時載入失敗，請再試一次'));
       }
 
       setMessages(current);
       setHasMoreOlder(more);
       return current.some((m) => m.id === targetId);
     },
-    [conversationId, messages, hasMoreOlder],
+    [conversationId, messages, hasMoreOlder, showError],
   );
 
   const runStream = useCallback(
@@ -130,6 +143,9 @@ export function useChatStream(
       assistantTempId: string,
       userTempId?: string,
     ) => {
+      // 上一個串流還沒結束就又送出新訊息時，先中止舊的，不然它會繼續在背景解析沒人要看的 SSE。
+      abortRef.current?.abort();
+
       const controller = new AbortController();
       abortRef.current = controller;
       setIsStreaming(true);
@@ -141,13 +157,19 @@ export function useChatStream(
         })) {
           if (evt.event === 'message') {
             const { delta } = evt.data as { delta: string };
-            setMessages((prev) =>
-              prev.map((m) =>
-                m.id === assistantTempId
-                  ? { ...m, content: m.content + delta }
-                  : m,
-              ),
-            );
+            // 每個 token 都要更新最後一則訊息；prev.map() 等於每次都重配置整個陣列，改成只動最後一格。
+            setMessages((prev) => {
+              const lastIndex = prev.length - 1;
+              if (lastIndex < 0 || prev[lastIndex].id !== assistantTempId) {
+                return prev;
+              }
+              const next = prev.slice();
+              next[lastIndex] = {
+                ...next[lastIndex],
+                content: next[lastIndex].content + delta,
+              };
+              return next;
+            });
           } else if (evt.event === 'done') {
             const done = evt.data as DonePayload;
             setMessages((prev) =>
@@ -280,8 +302,7 @@ export function useChatStream(
       const userTempId = nextTempId();
       const assistantTempId = nextTempId();
 
-      // 編輯不會刪除伺服器端資料，這裡只是本地樂觀畫面；原訊息仍留著，
-      // 切回該分支時還能看到。
+      // 編輯不會刪除伺服器端資料，這裡只是本地樂觀畫面——原訊息仍留著，切分支時還能看到。
       setMessages((prev) => {
         const index = prev.findIndex((m) => m.id === messageId);
         const base = index === -1 ? prev : prev.slice(0, index);
@@ -327,13 +348,17 @@ export function useChatStream(
   const switchBranch = useCallback(
     async (messageId: string) => {
       if (conversationId == null) return;
-      await apiPost('/messages/switch-branch.php', {
-        conversationId,
-        messageId,
-      });
-      await refreshMessages();
+      try {
+        await apiPost('/messages/switch-branch.php', {
+          conversationId,
+          messageId,
+        });
+        await refreshMessages();
+      } catch (err) {
+        showError(errorMessage(err, '切換分支失敗，請再試一次'));
+      }
     },
-    [conversationId, refreshMessages],
+    [conversationId, refreshMessages, showError],
   );
 
   const stop = useCallback(() => {

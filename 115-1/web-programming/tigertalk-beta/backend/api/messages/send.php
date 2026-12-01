@@ -18,6 +18,8 @@ if (($content === '' && $attachmentIds === []) || $provider === '' || $model ===
     error_response('缺少必要參數', 422);
 }
 
+assert_valid_provider_model($config, $provider, $model);
+
 if ($conversationId !== null) {
     $conversation = Db::table('conversations')
         ->where('id', '=', $conversationId)
@@ -43,10 +45,17 @@ $userMessageId = Db::table('messages')->insert([
 ]);
 
 foreach ($attachmentIds as $attachmentId) {
-    Db::table('attachments')
+    // 附件要先確認還沒被別的訊息領走，不然傳一個已經貼在舊訊息上的 attachmentId
+    // 會把圖片偷偷轉接過來（舊訊息的圖就消失了）。
+    $attachment = Db::table('attachments')
         ->where('id', '=', (string) $attachmentId)
         ->where('user_id', '=', $userId)
-        ->update(['message_id' => $userMessageId]);
+        ->first();
+    if ($attachment !== null && $attachment['message_id'] === null) {
+        Db::table('attachments')
+            ->where('id', '=', (string) $attachmentId)
+            ->update(['message_id' => $userMessageId]);
+    }
 }
 
 // 先指到使用者訊息，之後 stream_assistant_reply() 成功才會再指到助理回覆，

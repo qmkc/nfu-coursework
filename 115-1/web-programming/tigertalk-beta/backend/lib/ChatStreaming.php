@@ -31,6 +31,22 @@ function send_sse(string $event, array $data): void
     @flush();
 }
 
+// providers/list.php 只是把允許清單顯示給前端，沒有東西真的檢查用戶端送回來的
+// provider/model——沒擋的話任何人都能用伺服器的 API 金鑰打未開放的模型
+// （Gemini 甚至會把 model 直接拼進 URL path）。
+function assert_valid_provider_model(array $config, string $providerKey, string $model): void
+{
+    $models = $config['providers'][$providerKey]['models'] ?? null;
+    if (!is_array($models)) {
+        error_response('不支援的供應商', 422);
+    }
+
+    $allowedIds = array_column($models, 'id');
+    if (!in_array($model, $allowedIds, true)) {
+        error_response('不支援的模型', 422);
+    }
+}
+
 // 餵給供應商的對話歷史只取 $leafMessageId 這條分支路徑，不是整個對話的所有訊息，
 // 否則編輯／重新產生留下的其他分支會混進同一次請求裡。
 function stream_assistant_reply(
@@ -56,9 +72,15 @@ function stream_assistant_reply(
             if ($attachments !== []) {
                 $entry['images'] = array_map(static function (array $a): array {
                     $path = __DIR__ . '/../' . $a['storage_path'];
+                    // 優先讀 uploads/create.php 存的 .b64 快取，省得每輪對話重新編碼；
+                    // 舊附件沒有快取檔就照舊即時編碼。
+                    $cachedPath = $path . '.b64';
+                    $data = is_file($cachedPath)
+                        ? (string) file_get_contents($cachedPath)
+                        : base64_encode((string) file_get_contents($path));
                     return [
                         'mimeType' => $a['mime_type'],
-                        'data' => base64_encode((string) file_get_contents($path)),
+                        'data' => $data,
                     ];
                 }, $attachments);
             }

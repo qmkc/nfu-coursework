@@ -6,6 +6,7 @@ import { useAuth } from '@/lib/auth-context';
 import { Header } from './Header';
 import { Spinner } from '@/components/ui/Spinner';
 import { Drawer, DrawerContent } from '@/components/ui/Drawer';
+import type { Conversation } from '@/lib/types';
 
 const SIDEBAR_WIDTH = 280;
 
@@ -13,9 +14,17 @@ type AppShellProps = {
   children: ReactNode;
   sidebar: ReactNode;
   modelSelector?: ReactNode;
+  conversations: Conversation[];
+  onDisableShare: (id: string) => Promise<void>;
 };
 
-export function AppShell({ children, sidebar, modelSelector }: AppShellProps) {
+export function AppShell({
+  children,
+  sidebar,
+  modelSelector,
+  conversations,
+  onDisableShare,
+}: AppShellProps) {
   const router = useRouter();
   const { status } = useAuth();
   const [mobileOpen, setMobileOpen] = useState(false);
@@ -39,6 +48,8 @@ export function AppShell({ children, sidebar, modelSelector }: AppShellProps) {
       <Header
         onMenuClick={() => setMobileOpen(true)}
         modelSelector={modelSelector}
+        conversations={conversations}
+        onDisableShare={onDisableShare}
       />
       <div className="flex min-h-0 flex-1">
         <aside

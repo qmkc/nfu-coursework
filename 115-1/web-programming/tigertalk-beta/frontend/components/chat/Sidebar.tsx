@@ -1,14 +1,27 @@
 'use client';
 
 import { useEffect, useMemo, useState } from 'react';
-import { Plus, Search, Pencil, Trash2, Check, X } from 'lucide-react';
+import {
+  Plus,
+  Search,
+  Pencil,
+  Trash2,
+  Check,
+  X,
+  Share2,
+  Download,
+  Copy,
+} from 'lucide-react';
 import { apiGet } from '@/lib/api';
+import { exportConversationAsMarkdown } from '@/lib/conversation-export';
+import { errorMessage, useToast } from '@/lib/toast-context';
 import type { Conversation } from '@/lib/types';
 import { groupConversationsByDate } from '@/lib/date-groups';
 import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
 import { IconButton } from '@/components/ui/IconButton';
 import { Avatar } from '@/components/ui/Avatar';
+import { Spinner } from '@/components/ui/Spinner';
 import {
   Dialog,
   DialogContent,
@@ -28,9 +41,15 @@ type SidebarProps = {
   loading: boolean;
   activeId: string | null;
   onNewChat: () => void;
-  onSelect: (id: string, highlightMessageId?: string, highlightTerm?: string) => void;
+  onSelect: (
+    id: string,
+    highlightMessageId?: string,
+    highlightTerm?: string,
+  ) => void;
   onRename: (id: string, title: string) => Promise<void>;
   onDelete: (id: string) => Promise<void>;
+  onEnableShare: (id: string) => Promise<string>;
+  onDisableShare: (id: string) => Promise<void>;
 };
 
 type ConversationRowProps = {
@@ -44,6 +63,8 @@ type ConversationRowProps = {
   onSelect: () => void;
   onStartEdit: () => void;
   onDeleteRequest: () => void;
+  onShareRequest: () => void;
+  onExportRequest: () => void;
 };
 
 // 一般瀏覽（依日期分組）跟搜尋結果（扁平列表）共用這個 row，行為完全一樣
@@ -58,6 +79,8 @@ function ConversationRow({
   onSelect,
   onStartEdit,
   onDeleteRequest,
+  onShareRequest,
+  onExportRequest,
 }: ConversationRowProps) {
   return (
     <ContextMenu>
@@ -65,7 +88,9 @@ function ConversationRow({
         <div
           onClick={onSelect}
           className={`group mx-2 mb-0.5 flex cursor-pointer items-center gap-1 rounded-lg px-3 py-2 text-sm ${
-            isActive ? 'bg-accent text-accent-contrast' : 'text-ink hover:bg-ink/5'
+            isActive
+              ? 'bg-accent text-accent-contrast'
+              : 'text-ink hover:bg-ink/5'
           }`}
         >
           {isEditing ? (
@@ -126,6 +151,14 @@ function ConversationRow({
           <Pencil size={14} />
           重新命名
         </ContextMenuItem>
+        <ContextMenuItem onSelect={onShareRequest}>
+          <Share2 size={14} />
+          分享
+        </ContextMenuItem>
+        <ContextMenuItem onSelect={onExportRequest}>
+          <Download size={14} />
+          匯出為 Markdown
+        </ContextMenuItem>
         <ContextMenuItem danger onSelect={onDeleteRequest}>
           <Trash2 size={14} />
           刪除
@@ -143,13 +176,21 @@ export function Sidebar({
   onSelect,
   onRename,
   onDelete,
+  onEnableShare,
+  onDisableShare,
 }: SidebarProps) {
+  const { showError } = useToast();
   const [searchTerm, setSearchTerm] = useState('');
-  const [searchResults, setSearchResults] = useState<Conversation[] | null>(null);
+  const [searchResults, setSearchResults] = useState<Conversation[] | null>(
+    null,
+  );
   const [searching, setSearching] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [editingValue, setEditingValue] = useState('');
   const [deleteTarget, setDeleteTarget] = useState<Conversation | null>(null);
+  const [shareTarget, setShareTarget] = useState<Conversation | null>(null);
+  const [sharePending, setSharePending] = useState(false);
+  const [shareCopied, setShareCopied] = useState(false);
 
   const isSearchMode = searchTerm.trim() !== '';
 
@@ -169,6 +210,12 @@ export function Sidebar({
         .then((data) => {
           if (!cancelled) setSearchResults(data.conversations);
         })
+        .catch((err) => {
+          if (!cancelled) {
+            showError(errorMessage(err, '搜尋失敗，請再試一次'));
+            setSearchResults([]);
+          }
+        })
         .finally(() => {
           if (!cancelled) setSearching(false);
         });
@@ -177,7 +224,7 @@ export function Sidebar({
       cancelled = true;
       clearTimeout(timer);
     };
-  }, [searchTerm]);
+  }, [searchTerm, showError]);
 
   const groups = useMemo(
     () => groupConversationsByDate(conversations),
@@ -192,8 +239,24 @@ export function Sidebar({
   async function commitEditing() {
     if (editingId == null) return;
     const title = editingValue.trim();
-    if (title) await onRename(editingId, title);
-    setEditingId(null);
+    if (!title) {
+      setEditingId(null);
+      return;
+    }
+    try {
+      await onRename(editingId, title);
+      setEditingId(null);
+    } catch {
+      // onRename 已經跳過 toast 顯示錯誤了，這裡保留編輯框讓使用者可以重試或取消
+    }
+  }
+
+  async function handleExport(conversation: Conversation) {
+    try {
+      await exportConversationAsMarkdown(conversation.id, conversation.title);
+    } catch (err) {
+      showError(errorMessage(err, '匯出對話失敗，請再試一次'));
+    }
   }
 
   function rowProps(conversation: Conversation): ConversationRowProps {
@@ -214,7 +277,50 @@ export function Sidebar({
         ),
       onStartEdit: () => startEditing(conversation),
       onDeleteRequest: () => setDeleteTarget(conversation),
+      onShareRequest: () => {
+        setShareCopied(false);
+        setShareTarget(conversation);
+      },
+      onExportRequest: () => handleExport(conversation),
     };
+  }
+
+  const shareUrl =
+    shareTarget?.shareToken != null && typeof window !== 'undefined'
+      ? `${window.location.origin}/share/?token=${shareTarget.shareToken}`
+      : null;
+
+  async function handleEnableShare() {
+    if (!shareTarget) return;
+    setSharePending(true);
+    try {
+      const token = await onEnableShare(shareTarget.id);
+      setShareTarget({ ...shareTarget, shareToken: token });
+    } catch {
+      // onEnableShare 已經跳過 toast，維持對話框開著讓使用者可以重試
+    } finally {
+      setSharePending(false);
+    }
+  }
+
+  async function handleDisableShare() {
+    if (!shareTarget) return;
+    setSharePending(true);
+    try {
+      await onDisableShare(shareTarget.id);
+      setShareTarget(null);
+    } catch {
+      // 同上，保留對話框
+    } finally {
+      setSharePending(false);
+    }
+  }
+
+  async function handleCopyShareLink() {
+    if (!shareUrl) return;
+    await navigator.clipboard.writeText(shareUrl);
+    setShareCopied(true);
+    setTimeout(() => setShareCopied(false), 1500);
   }
 
   return (
@@ -246,13 +352,18 @@ export function Sidebar({
             <p className="px-4 py-1.5 text-xs font-medium text-muted">
               搜尋結果
             </p>
-            {searching && <p className="px-4 py-1.5 text-sm text-muted">搜尋中…</p>}
+            {searching && (
+              <p className="px-4 py-1.5 text-sm text-muted">搜尋中…</p>
+            )}
             {!searching && (searchResults ?? []).length === 0 && (
               <p className="px-4 py-1.5 text-sm text-muted">找不到符合的對話</p>
             )}
             {!searching &&
               (searchResults ?? []).map((conversation) => (
-                <ConversationRow key={conversation.id} {...rowProps(conversation)} />
+                <ConversationRow
+                  key={conversation.id}
+                  {...rowProps(conversation)}
+                />
               ))}
           </div>
         ) : (
@@ -267,7 +378,10 @@ export function Sidebar({
                   {group.label}
                 </p>
                 {group.items.map((conversation) => (
-                  <ConversationRow key={conversation.id} {...rowProps(conversation)} />
+                  <ConversationRow
+                    key={conversation.id}
+                    {...rowProps(conversation)}
+                  />
                 ))}
               </div>
             ))}
@@ -303,12 +417,79 @@ export function Sidebar({
               fullWidth
               tone="danger"
               onClick={async () => {
-                if (deleteTarget) await onDelete(deleteTarget.id);
-                setDeleteTarget(null);
+                if (!deleteTarget) return;
+                try {
+                  await onDelete(deleteTarget.id);
+                  setDeleteTarget(null);
+                } catch {
+                  // onDelete 已經跳過 toast，保留對話框讓使用者可以重試或取消
+                }
               }}
             >
               刪除
             </Button>
+          </div>
+        </DialogContent>
+      </Dialog>
+
+      <Dialog
+        open={shareTarget != null}
+        onOpenChange={(open) => !open && setShareTarget(null)}
+      >
+        <DialogContent>
+          <div className="flex flex-col items-center gap-3 text-center">
+            <Avatar size={48}>
+              <Share2 size={22} />
+            </Avatar>
+            <div>
+              <DialogTitle className="text-lg font-semibold text-ink">
+                分享對話
+              </DialogTitle>
+              <DialogDescription className="mt-1 text-sm text-muted">
+                {shareUrl
+                  ? '任何拿到這個連結的人都能檢視目前的對話內容（不需要登入）。'
+                  : `建立公開連結來分享「${shareTarget?.title ?? ''}」，任何人拿到連結都能檢視（不需要登入）。`}
+              </DialogDescription>
+            </div>
+          </div>
+
+          {shareUrl && (
+            <div className="mt-4 flex items-center gap-2">
+              <Input
+                readOnly
+                value={shareUrl}
+                onFocus={(e) => e.target.select()}
+              />
+              <IconButton onClick={handleCopyShareLink} aria-label="複製連結">
+                {shareCopied ? <Check size={16} /> : <Copy size={16} />}
+              </IconButton>
+            </div>
+          )}
+
+          <div className="mt-5 flex gap-2">
+            <DialogClose asChild>
+              <Button variant="outline" fullWidth>
+                關閉
+              </Button>
+            </DialogClose>
+            {shareUrl ? (
+              <Button
+                fullWidth
+                tone="danger"
+                disabled={sharePending}
+                onClick={handleDisableShare}
+              >
+                {sharePending ? <Spinner size={16} /> : '停止分享'}
+              </Button>
+            ) : (
+              <Button
+                fullWidth
+                disabled={sharePending}
+                onClick={handleEnableShare}
+              >
+                {sharePending ? <Spinner size={16} /> : '建立分享連結'}
+              </Button>
+            )}
           </div>
         </DialogContent>
       </Dialog>

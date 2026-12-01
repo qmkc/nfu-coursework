@@ -44,6 +44,7 @@ export function LoginForm() {
         onChange={(event) => setEmail(event.target.value)}
         required
         autoFocus
+        autoComplete="email"
       />
       <Input
         label="密碼"
@@ -51,6 +52,7 @@ export function LoginForm() {
         value={password}
         onChange={(event) => setPassword(event.target.value)}
         required
+        autoComplete="current-password"
       />
 
       <Button type="submit" size="lg" fullWidth disabled={submitting}>

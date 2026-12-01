@@ -14,6 +14,7 @@ $rows = Db::table('conversations')
 $conversations = array_map(static fn(array $c) => [
     'id' => (string) $c['id'],
     'title' => $c['title'],
+    'shareToken' => $c['share_token'] !== null ? (string) $c['share_token'] : null,
     'createdAt' => to_iso8601_utc($c['created_at']),
     'updatedAt' => to_iso8601_utc($c['updated_at']),
 ], $rows);

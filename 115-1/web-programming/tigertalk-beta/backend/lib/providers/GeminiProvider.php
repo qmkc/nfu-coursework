@@ -14,10 +14,16 @@ final class GeminiProvider implements ChatProvider
         $buffer = '';
         $requestContents = array_map(self::toRequestContent(...), $messages);
 
-        $url = rtrim($this->baseUrl, '/') . '/models/' . $model . ':streamGenerateContent?alt=sse';
+        // $model 理論上已過白名單檢查，rawurlencode 只是多一層防線，避免萬一檢查
+        // 被漏掉時 "/" 之類字元把請求導到其他路徑。
+        $url = rtrim($this->baseUrl, '/') . '/models/' . rawurlencode($model) . ':streamGenerateContent?alt=sse';
 
         // Gemini 的 system prompt 也是獨立欄位，不放在 contents 裡。
-        $requestBody = ['contents' => $requestContents];
+        $requestBody = [
+            'contents' => $requestContents,
+            // 沒設上限的話，一次串流可能無限生成，吃光 API 額度／費用。
+            'generationConfig' => ['maxOutputTokens' => 4096],
+        ];
         if ($systemPrompt !== null && $systemPrompt !== '') {
             $requestBody['systemInstruction'] = ['parts' => [['text' => $systemPrompt]]];
         }

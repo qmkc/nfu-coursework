@@ -39,7 +39,7 @@ final class QueryBuilder
 
     public function get(): array
     {
-        $sql = "SELECT * FROM {$this->table}" . $this->whereSql();
+        $sql = "SELECT * FROM {$this->table}{$this->whereSql()}";
         if ($this->orderCol !== null) {
             $sql .= " ORDER BY {$this->orderCol} {$this->orderDir}";
         }
@@ -105,7 +105,7 @@ final class QueryBuilder
             throw new RuntimeException('delete() requires at least one where() clause');
         }
 
-        $sql = "DELETE FROM {$this->table}" . $this->whereSql();
+        $sql = "DELETE FROM {$this->table}{$this->whereSql()}";
         $stmt = $this->pdo->prepare($sql);
         $stmt->execute($this->bindings);
         return $stmt->rowCount();

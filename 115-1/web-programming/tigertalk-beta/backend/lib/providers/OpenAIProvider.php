@@ -28,6 +28,8 @@ final class OpenAIProvider implements ChatProvider
                 'model' => $model,
                 'messages' => $requestMessages,
                 'stream' => true,
+                // 沒設上限的話，一次串流可能無限生成，吃光 API 額度／費用。
+                'max_tokens' => 4096,
             ], JSON_UNESCAPED_UNICODE),
             CURLOPT_WRITEFUNCTION => function ($handle, string $chunk) use (&$buffer, &$accumulated, $onChunk): int {
                 if (connection_aborted()) {

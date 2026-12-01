@@ -7,8 +7,9 @@ frontend/next-env.d.ts
 # Backend secrets (see backend/.gitignore too)
 backend/config.php
 
-# Uploaded user files
-backend/uploads/
+# Uploaded user files（.htaccess 本身要留著，見 backend/uploads/.htaccess 的說明）
+backend/uploads/*
+!backend/uploads/.htaccess
 
 # Editor / OS
 .DS_Store

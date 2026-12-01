@@ -4,8 +4,7 @@ import "./globals.css";
 import { Providers } from "./providers";
 import { PerfMonitor } from "@/components/dev/PerfMonitor";
 
-// Inter 用於一般介面文字；Fraunces 只用在品牌字與標題，襯線字體比全站都用
-// 無襯線更有個性，避免看起來像制式的 AI 模板介面。
+// Inter 是一般介面文字；Fraunces 只用在品牌字/標題，襯線字體比全用無襯線更有個性。
 const inter = Inter({
   weight: ["400", "500", "600", "700"],
   subsets: ["latin"],

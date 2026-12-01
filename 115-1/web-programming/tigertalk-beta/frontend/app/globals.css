@@ -13,14 +13,26 @@
 @custom-variant dark (&:where(.dark, .dark *));
 
 /* 提示公式可以右鍵（見 MessageBubble 的複製公式功能）；用 currentColor 讓淺/深色都不用另寫規則。
-   第二條規則取消區塊公式內層 inline span 的重複上色。 */
+   行內公式（分數、根號）KaTeX 會用 strut 把 .katex 自己的 box 壓得比視覺內容矮，
+   避免撐開整行行高，但背景色只會畫在 box 範圍內，直接塗 .katex 會蓋不到分子/根號
+   超出的部分。改用 ::before 蓋一層往上下各多拉一點的區域，繞過這個限制；
+   left/right 不太會溢出，拉少一點即可。第二條規則取消區塊公式內層 inline span 的重複上色。 */
+.prose :where(.katex, .katex-display) {
+  position: relative;
+}
 .prose :where(.katex, .katex-display):hover {
   cursor: context-menu;
+}
+.prose :where(.katex, .katex-display):hover::before {
+  content: '';
+  position: absolute;
+  inset: -0.45em -0.15em;
   border-radius: 0.25rem;
   background-color: color-mix(in srgb, currentColor 10%, transparent);
+  pointer-events: none;
 }
-.prose :where(.katex-display) :where(.katex):hover {
-  background-color: transparent;
+.prose :where(.katex-display) :where(.katex):hover::before {
+  content: none;
 }
 
 @theme {

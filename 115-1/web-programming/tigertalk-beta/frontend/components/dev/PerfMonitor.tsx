@@ -7,8 +7,8 @@ type LongTask = {
   time: number;
 };
 
-// 僅限開發環境使用的效能監測小工具：FPS 計數＋瀏覽器 Long Tasks API
-// （主執行緒被卡住超過 50ms 即算一次），用來客觀判斷畫面卡頓，而非憑感覺猜測
+// 開發環境專用：FPS 計數 + Long Tasks API（主執行緒卡住超過 50ms 算一次），
+// 用數據判斷畫面卡頓，不用憑感覺猜。
 export function PerfMonitor() {
   const [fps, setFps] = useState(60);
   const [longTasks, setLongTasks] = useState<LongTask[]>([]);

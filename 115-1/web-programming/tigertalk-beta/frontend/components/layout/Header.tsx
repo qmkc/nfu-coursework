@@ -1,10 +1,13 @@
 'use client';
 
 import { useRouter } from 'next/navigation';
-import type { ReactNode } from 'react';
-import { LogOut, Menu as MenuIcon } from 'lucide-react';
+import Link from 'next/link';
+import { useState, type ReactNode } from 'react';
+import { LogOut, Menu as MenuIcon, Settings, Share2, Users } from 'lucide-react';
 import { useAuth } from '@/lib/auth-context';
 import { ThemeToggle } from './ThemeToggle';
+import { AccountSettingsDialog } from './AccountSettingsDialog';
+import { ShareManagerDialog } from '@/components/chat/ShareManagerDialog';
 import { IconButton } from '@/components/ui/IconButton';
 import { Avatar } from '@/components/ui/Avatar';
 import {
@@ -14,15 +17,25 @@ import {
   DropdownMenuLabel,
   DropdownMenuTrigger,
 } from '@/components/ui/DropdownMenu';
+import type { Conversation } from '@/lib/types';
 
 type HeaderProps = {
   onMenuClick: () => void;
   modelSelector?: ReactNode;
+  conversations: Conversation[];
+  onDisableShare: (id: string) => Promise<void>;
 };
 
-export function Header({ onMenuClick, modelSelector }: HeaderProps) {
+export function Header({
+  onMenuClick,
+  modelSelector,
+  conversations,
+  onDisableShare,
+}: HeaderProps) {
   const router = useRouter();
   const { user, logout } = useAuth();
+  const [settingsOpen, setSettingsOpen] = useState(false);
+  const [shareManagerOpen, setShareManagerOpen] = useState(false);
 
   async function handleLogout() {
     await logout();
@@ -39,9 +52,12 @@ export function Header({ onMenuClick, modelSelector }: HeaderProps) {
         <MenuIcon size={20} />
       </IconButton>
 
-      <span className="hidden shrink-0 font-display text-lg italic text-ink sm:block">
+      <Link
+        href="/"
+        className="hidden shrink-0 font-display text-lg italic text-ink sm:block"
+      >
         TigerTalk
-      </span>
+      </Link>
 
       <div className="flex-1" />
 
@@ -63,6 +79,20 @@ export function Header({ onMenuClick, modelSelector }: HeaderProps) {
           </DropdownMenuTrigger>
           <DropdownMenuContent>
             <DropdownMenuLabel>{user.email}</DropdownMenuLabel>
+            <DropdownMenuItem onSelect={() => setSettingsOpen(true)}>
+              <Settings size={16} />
+              帳號設定
+            </DropdownMenuItem>
+            <DropdownMenuItem onSelect={() => setShareManagerOpen(true)}>
+              <Share2 size={16} />
+              管理分享連結
+            </DropdownMenuItem>
+            {user.isAdmin && (
+              <DropdownMenuItem onSelect={() => router.push('/admin/')}>
+                <Users size={16} />
+                使用者管理
+              </DropdownMenuItem>
+            )}
             <DropdownMenuItem onSelect={handleLogout}>
               <LogOut size={16} />
               登出
@@ -70,6 +100,14 @@ export function Header({ onMenuClick, modelSelector }: HeaderProps) {
           </DropdownMenuContent>
         </DropdownMenu>
       )}
+
+      <AccountSettingsDialog open={settingsOpen} onOpenChange={setSettingsOpen} />
+      <ShareManagerDialog
+        open={shareManagerOpen}
+        onOpenChange={setShareManagerOpen}
+        conversations={conversations}
+        onDisableShare={onDisableShare}
+      />
     </header>
   );
 }

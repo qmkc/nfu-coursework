@@ -16,6 +16,8 @@ if ($conversationId === null || $provider === '' || $model === '') {
     error_response('缺少必要參數', 422);
 }
 
+assert_valid_provider_model($config, $provider, $model);
+
 $conversation = Db::table('conversations')
     ->where('id', '=', $conversationId)
     ->where('user_id', '=', $userId)

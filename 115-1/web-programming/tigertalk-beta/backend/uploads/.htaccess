@@ -1,0 +1,19 @@
+# uploads/create.php 已經用伺服器端 MIME 偵測把副檔名鎖死在圖片格式，
+# 理論上這個目錄不會有任何可執行的腳本。這份設定是多一層防線：萬一哪天
+# 驗證邏輯被改壞、或伺服器組態跟預期不同，這裡的檔案也絕對不會被當成程式執行。
+<IfModule mod_php.c>
+    php_flag engine off
+</IfModule>
+<IfModule mod_php7.c>
+    php_flag engine off
+</IfModule>
+
+<FilesMatch "\.(php|phtml|php\d|pl|py|cgi|asp|aspx|sh)$">
+    <IfModule mod_authz_core.c>
+        Require all denied
+    </IfModule>
+    <IfModule !mod_authz_core.c>
+        Order allow,deny
+        Deny from all
+    </IfModule>
+</FilesMatch>

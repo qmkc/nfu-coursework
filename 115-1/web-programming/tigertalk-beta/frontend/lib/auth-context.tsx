@@ -23,6 +23,11 @@ type AuthContextValue = {
     displayName: string,
   ) => Promise<void>;
   logout: () => Promise<void>;
+  updateProfile: (displayName: string) => Promise<void>;
+  changePassword: (
+    currentPassword: string,
+    newPassword: string,
+  ) => Promise<void>;
 };
 
 const AuthContext = createContext<AuthContextValue | null>(null);
@@ -71,8 +76,35 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setStatus('unauthenticated');
   }, []);
 
+  const updateProfile = useCallback(async (displayName: string) => {
+    const data = await apiPost<{ user: User }>('/auth/update-profile.php', {
+      displayName,
+    });
+    setUser(data.user);
+  }, []);
+
+  const changePassword = useCallback(
+    async (currentPassword: string, newPassword: string) => {
+      await apiPost('/auth/change-password.php', {
+        currentPassword,
+        newPassword,
+      });
+    },
+    [],
+  );
+
   return (
-    <AuthContext.Provider value={{ user, status, login, register, logout }}>
+    <AuthContext.Provider
+      value={{
+        user,
+        status,
+        login,
+        register,
+        logout,
+        updateProfile,
+        changePassword,
+      }}
+    >
       {children}
     </AuthContext.Provider>
   );

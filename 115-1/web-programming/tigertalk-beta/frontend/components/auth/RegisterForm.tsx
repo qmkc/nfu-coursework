@@ -44,6 +44,7 @@ export function RegisterForm() {
         onChange={(event) => setDisplayName(event.target.value)}
         required
         autoFocus
+        autoComplete="name"
       />
       <Input
         label="電子郵件"
@@ -51,6 +52,7 @@ export function RegisterForm() {
         value={email}
         onChange={(event) => setEmail(event.target.value)}
         required
+        autoComplete="email"
       />
       <Input
         label="密碼"
@@ -59,6 +61,7 @@ export function RegisterForm() {
         onChange={(event) => setPassword(event.target.value)}
         required
         helperText="至少 8 個字元"
+        autoComplete="new-password"
       />
 
       <Button type="submit" size="lg" fullWidth disabled={submitting}>

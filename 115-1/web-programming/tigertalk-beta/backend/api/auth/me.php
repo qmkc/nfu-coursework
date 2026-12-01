@@ -16,5 +16,6 @@ json_response([
         'id' => (string) $user['id'],
         'email' => $user['email'],
         'displayName' => $user['display_name'],
+        'isAdmin' => (bool) $user['is_admin'],
     ],
 ]);

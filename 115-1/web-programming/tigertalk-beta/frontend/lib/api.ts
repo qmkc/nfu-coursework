@@ -1,5 +1,4 @@
-// 正式環境與 PHP 同源；開發環境則靠 next.config.ts 的 rewrite 代理到後端，
-// 所以這個相對路徑在兩種環境下都不用改。
+// 正式環境跟 PHP 同源，開發環境靠 next.config.ts 代理，這個相對路徑兩邊都不用改。
 export const API_BASE = '/api';
 
 export class ApiRequestError extends Error {

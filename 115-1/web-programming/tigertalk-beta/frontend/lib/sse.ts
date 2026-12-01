@@ -1,5 +1,4 @@
-// 瀏覽器內建的 EventSource 只能用 GET，但送訊息需要 POST body，
-// 所以自己讀 streamed response、依 SSE 格式切出 event/data 區塊。
+// EventSource 只能用 GET，送訊息要 POST body，所以自己讀 streamed response 切 SSE 格式。
 
 export type SSEEvent = {
   event: string;

@@ -17,12 +17,14 @@ const NEAR_BOTTOM_PX = 80;
 const LOAD_OLDER_THRESHOLD_PX = 80;
 const SCROLL_UP_KEYS = new Set(['ArrowUp', 'PageUp', 'Home']);
 
+// 每句對應一種這個 app 才有的渲染能力（SVG、Mermaid、html:live、公式、表格），
+// 但故意用「隨便」這種開放問法，讓模型自己決定內容，demo 起來更像真人隨口問的。
 const EXAMPLE_PROMPTS = [
-  '給我一個 .svg animation',
-  '幫我總結這篇文章的重點',
-  '寫一段 Python 函式來反轉字串',
-  '幫我草擬一封請假信',
-  '解釋什麼是遞迴（recursion）',
+  '隨便給我一個 SVG 動畫',
+  '隨便用 Mermaid 畫一張圖',
+  '幫我做一個好玩的小工具，你自己決定做什麼',
+  '隨便出一題數學，用公式解給我看',
+  '隨便挑兩個東西，幫我做個表格比較',
 ];
 
 type MessageListProps = {
@@ -38,10 +40,6 @@ type MessageListProps = {
   loadingOlder: boolean;
   onLoadOlder: () => void;
 };
-
-function distanceFromBottom(container: HTMLElement) {
-  return container.scrollHeight - container.scrollTop - container.clientHeight;
-}
 
 // 回傳穩定的函式參照（但執行最新版本的 fn），避免子元件因 callback 變動而重 render
 function useStableCallback<A extends unknown[], R>(

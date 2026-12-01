@@ -43,7 +43,11 @@ function ChatPageInner() {
         // 儲存的值損毀就忽略，往下用預設模型
       }
     }
-    setSelectedModel({ provider: providers[0].id, model: providers[0].models[0].id });
+    // 沒有任何供應商有模型時先不選，避免直接存取 models[0] 炸掉整頁。
+    const firstWithModel = providers.find((p) => p.models.length > 0);
+    if (firstWithModel) {
+      setSelectedModel({ provider: firstWithModel.id, model: firstWithModel.models[0].id });
+    }
   }, [providers, selectedModel]);
 
   function handleModelChange(value: ModelValue) {
@@ -51,8 +55,15 @@ function ChatPageInner() {
     window.localStorage.setItem(MODEL_STORAGE_KEY, JSON.stringify(value));
   }
 
-  const { conversations, loading: conversationsLoading, refresh, rename, remove } =
-    useConversations();
+  const {
+    conversations,
+    loading: conversationsLoading,
+    refresh,
+    rename,
+    remove,
+    enableShare,
+    disableShare,
+  } = useConversations();
 
   const onConversationCreated = useCallback(
     (id: string) => {
@@ -82,9 +93,8 @@ function ChatPageInner() {
     if (id === conversationId) router.push("/c/");
   }
 
-  // 搜尋結果可能落在非目前分支，或只是還沒載入的舊訊息（list.php 有分頁）。
-  // 先試 loadUntilMessageFound（成本較低），找不到再 switchBranch 切分支；
-  // 兩個 ref 各自防止重複觸發，等對應的非同步動作完成。
+  // 搜尋結果可能在其他分支，或只是還沒載入的舊訊息；先試 loadUntilMessageFound
+  // （成本低），找不到才 switchBranch。兩個 ref 各自防止同一個目標被重複觸發。
   const [highlightedId, setHighlightedId] = useState<string | null>(null);
   const [highlightTerm, setHighlightTerm] = useState<string | undefined>(undefined);
   const switchedForRef = useRef<string | null>(null);
@@ -133,6 +143,8 @@ function ChatPageInner() {
 
   return (
     <AppShell
+      conversations={conversations}
+      onDisableShare={disableShare}
       sidebar={
         <Sidebar
           conversations={conversations}
@@ -148,6 +160,8 @@ function ChatPageInner() {
           }
           onRename={rename}
           onDelete={handleDelete}
+          onEnableShare={enableShare}
+          onDisableShare={disableShare}
         />
       }
       modelSelector={
