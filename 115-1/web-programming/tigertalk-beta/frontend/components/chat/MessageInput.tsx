@@ -5,9 +5,11 @@ import {
   useRef,
   useState,
   type ChangeEvent,
+  type ClipboardEvent,
+  type DragEvent,
   type KeyboardEvent,
 } from 'react';
-import { Paperclip, Send, Square, X } from 'lucide-react';
+import { ImagePlus, Paperclip, Send, Square, X } from 'lucide-react';
 import { apiUpload, ApiRequestError } from '@/lib/api';
 import type { Attachment, Message } from '@/lib/types';
 import { Textarea } from '@/components/ui/Textarea';
@@ -47,7 +49,10 @@ export function MessageInput({
   const [value, setValue] = useState('');
   const [pending, setPending] = useState<PendingAttachment[]>([]);
   const [uploadError, setUploadError] = useState<string | null>(null);
+  const [isDraggingOver, setIsDraggingOver] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
+  // dragenter/dragleave 也會在子元素間觸發，用計數器才能正確判斷是否真的離開外框
+  const dragDepthRef = useRef(0);
 
   // 類似終端機的歷史訊息回顧：上下鍵切換；null 代表正在編輯草稿、不在瀏覽歷史
   const [historyIndex, setHistoryIndex] = useState<number | null>(null);
@@ -141,10 +146,7 @@ export function MessageInput({
     }
   }
 
-  async function handleFilesSelected(event: ChangeEvent<HTMLInputElement>) {
-    const files = Array.from(event.target.files ?? []);
-    event.target.value = '';
-
+  async function uploadFiles(files: File[]) {
     for (const file of files) {
       const localId = `${file.name}-${Date.now()}-${Math.random()}`;
       const previewUrl = URL.createObjectURL(file);
@@ -166,19 +168,90 @@ export function MessageInput({
       } catch (err) {
         setPending((prev) => prev.filter((p) => p.localId !== localId));
         setUploadError(
-          err instanceof ApiRequestError ? err.message : '圖片上傳失敗，請再試一次',
+          err instanceof ApiRequestError
+            ? err.message
+            : '圖片上傳失敗，請再試一次',
         );
         setTimeout(() => setUploadError(null), 4000);
       }
     }
   }
 
+  function handleFilesSelected(event: ChangeEvent<HTMLInputElement>) {
+    const files = Array.from(event.target.files ?? []);
+    event.target.value = '';
+    void uploadFiles(files);
+  }
+
+  function handlePaste(event: ClipboardEvent<HTMLTextAreaElement>) {
+    const items = Array.from(event.clipboardData?.items ?? []);
+    const files = items
+      .filter((item) => item.kind === 'file' && item.type.startsWith('image/'))
+      .map((item) => item.getAsFile())
+      .filter((file): file is File => file != null);
+
+    if (files.length === 0) return;
+
+    // 貼上的是圖片，不要讓瀏覽器把它當成文字再插進輸入框
+    event.preventDefault();
+    void uploadFiles(files);
+  }
+
   function removePending(localId: string) {
     setPending((prev) => prev.filter((p) => p.localId !== localId));
   }
 
+  function hasDraggedFiles(event: DragEvent<HTMLDivElement>) {
+    return Array.from(event.dataTransfer?.types ?? []).includes('Files');
+  }
+
+  function handleDragEnter(event: DragEvent<HTMLDivElement>) {
+    if (!hasDraggedFiles(event)) return;
+    event.preventDefault();
+    dragDepthRef.current += 1;
+    setIsDraggingOver(true);
+  }
+
+  function handleDragOver(event: DragEvent<HTMLDivElement>) {
+    if (!hasDraggedFiles(event)) return;
+    event.preventDefault();
+  }
+
+  function handleDragLeave(event: DragEvent<HTMLDivElement>) {
+    if (!hasDraggedFiles(event)) return;
+    event.preventDefault();
+    dragDepthRef.current = Math.max(0, dragDepthRef.current - 1);
+    if (dragDepthRef.current === 0) setIsDraggingOver(false);
+  }
+
+  function handleDrop(event: DragEvent<HTMLDivElement>) {
+    if (!hasDraggedFiles(event)) return;
+    event.preventDefault();
+    dragDepthRef.current = 0;
+    setIsDraggingOver(false);
+
+    const files = Array.from(event.dataTransfer?.files ?? []).filter((file) =>
+      file.type.startsWith('image/'),
+    );
+    if (files.length === 0) return;
+    void uploadFiles(files);
+  }
+
   return (
-    <div className="w-full p-2 sm:p-4">
+    <div
+      className="relative w-full p-2 sm:p-4"
+      onDragEnter={handleDragEnter}
+      onDragOver={handleDragOver}
+      onDragLeave={handleDragLeave}
+      onDrop={handleDrop}
+    >
+      {isDraggingOver && (
+        <div className="pointer-events-none absolute inset-2 z-10 flex items-center justify-center gap-2 rounded-2xl border-2 border-dashed border-accent bg-accent/10 text-sm font-medium text-accent sm:inset-4">
+          <ImagePlus size={18} />
+          放開以附加圖片
+        </div>
+      )}
+
       {uploadError && (
         <div className="mb-2">
           <Alert>{uploadError}</Alert>
@@ -239,6 +312,7 @@ export function MessageInput({
           value={value}
           onChange={handleChange}
           onKeyDown={handleKeyDown}
+          onPaste={handlePaste}
           disabled={disabled}
           className="px-2 py-1.5"
         />
