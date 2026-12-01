@@ -1,0 +1,184 @@
+@import "tailwindcss";
+@plugin "@tailwindcss/typography";
+@import "streamdown/styles.css";
+
+/* 讓 Tailwind 也掃描 Streamdown 編譯後的程式碼，否則它用到的 class 不會被產生出來。 */
+@source "../node_modules/streamdown/dist/*.js";
+@source "../node_modules/@streamdown/code/dist/*.js";
+@source "../node_modules/@streamdown/cjk/dist/*.js";
+@source "../node_modules/@streamdown/math/dist/*.js";
+@source "../node_modules/@streamdown/mermaid/dist/*.js";
+
+/* 深色模式用手動切換的 class（見 lib/color-mode-context.tsx），不是 prefers-color-scheme。 */
+@custom-variant dark (&:where(.dark, .dark *));
+
+/* 提示公式可以右鍵（見 MessageBubble 的複製公式功能）；用 currentColor 讓淺/深色都不用另寫規則。
+   第二條規則取消區塊公式內層 inline span 的重複上色。 */
+.prose :where(.katex, .katex-display):hover {
+  cursor: context-menu;
+  border-radius: 0.25rem;
+  background-color: color-mix(in srgb, currentColor 10%, transparent);
+}
+.prose :where(.katex-display) :where(.katex):hover {
+  background-color: transparent;
+}
+
+@theme {
+  --font-display: var(--font-fraunces), ui-serif, Georgia, serif;
+  --font-sans: var(--font-inter), -apple-system, sans-serif;
+
+  /* 不用任何品牌色調：accent 就是反轉過的 ink 色——淺色模式近黑、深色模式近白。
+     --color-accent-contrast 是對應的文字/圖示色，元件要用它，不要寫死 text-white。 */
+  --color-accent: #18181b;
+  --color-accent-contrast: #ffffff;
+
+  /* 全站唯一的實際色彩，只用在刪除等危險操作。 */
+  --color-danger: #dc2626;
+  --color-danger-dark: #b91c1c;
+
+  --color-ink: #18181b;
+  --color-bg: #ffffff;
+  --color-surface: #f4f4f5;
+  --color-muted: #71717a;
+  --color-line: rgba(24, 24, 27, 0.12);
+  --color-ring: rgba(24, 24, 27, 0.12);
+
+  --color-scrollbar: rgba(24, 24, 27, 0.18);
+  --color-scrollbar-hover: rgba(24, 24, 27, 0.32);
+
+  /* 把 Streamdown 自己的 shadcn 風格變數接到這裡既有的色彩，避免它用預設灰階配色。
+     故意不接 --color-accent/--color-muted/--color-ring 這三個——它們在上面已經有
+     這個專案自己的（不同）意義，接上去會讓既有元件全部跑色。 */
+  --color-background: var(--color-bg);
+  --color-foreground: var(--color-ink);
+  --color-card: var(--color-surface);
+  --color-card-foreground: var(--color-ink);
+  --color-popover: var(--color-surface);
+  --color-popover-foreground: var(--color-ink);
+  --color-primary: var(--color-accent);
+  --color-primary-foreground: var(--color-accent-contrast);
+  --color-secondary: var(--color-surface);
+  --color-secondary-foreground: var(--color-ink);
+  --color-destructive: var(--color-danger);
+  --color-destructive-foreground: #ffffff;
+  --color-border: var(--color-line);
+  --color-input: var(--color-line);
+  --radius: 0.5rem;
+}
+
+:root.dark {
+  --color-accent: #f4f4f5;
+  --color-accent-contrast: #18181b;
+
+  --color-ink: #f4f4f5;
+  --color-bg: #0a0a0b;
+  --color-surface: #1c1c1f;
+  --color-muted: #a1a1aa;
+  --color-line: rgba(244, 244, 245, 0.14);
+  --color-ring: rgba(244, 244, 245, 0.14);
+
+  --color-scrollbar: rgba(244, 244, 245, 0.18);
+  --color-scrollbar-hover: rgba(244, 244, 245, 0.32);
+}
+
+/* 把 @tailwindcss/typography 的顏色變數接到本專案自己的 token，而不是用它內建的
+   prose-invert 灰階——因為 --color-ink 等已經隨 :root.dark 換色，這裡只要定義一次。 */
+@utility prose-chat {
+  --tw-prose-body: var(--color-ink);
+  --tw-prose-headings: var(--color-ink);
+  --tw-prose-lead: var(--color-muted);
+  --tw-prose-links: var(--color-ink);
+  --tw-prose-bold: var(--color-ink);
+  --tw-prose-counters: var(--color-muted);
+  --tw-prose-bullets: var(--color-muted);
+  --tw-prose-hr: var(--color-line);
+  --tw-prose-quotes: var(--color-ink);
+  --tw-prose-quote-borders: var(--color-line);
+  --tw-prose-captions: var(--color-muted);
+  --tw-prose-code: var(--color-ink);
+  --tw-prose-pre-code: var(--color-ink);
+  --tw-prose-pre-bg: transparent;
+  --tw-prose-th-borders: var(--color-line);
+  --tw-prose-td-borders: var(--color-line);
+}
+
+/* 用戶訊息泡泡背景是 bg-accent，跟 prose-chat 的 --color-ink 文字顏色剛好同色、
+   文字會看不見，所以這裡改用 --color-accent-contrast。 */
+@utility prose-invert-chat {
+  --tw-prose-body: var(--color-accent-contrast);
+  --tw-prose-headings: var(--color-accent-contrast);
+  --tw-prose-lead: var(--color-accent-contrast);
+  --tw-prose-links: var(--color-accent-contrast);
+  --tw-prose-bold: var(--color-accent-contrast);
+  --tw-prose-counters: var(--color-accent-contrast);
+  --tw-prose-bullets: var(--color-accent-contrast);
+  --tw-prose-hr: color-mix(in srgb, var(--color-accent-contrast) 30%, transparent);
+  --tw-prose-quotes: var(--color-accent-contrast);
+  --tw-prose-quote-borders: color-mix(in srgb, var(--color-accent-contrast) 30%, transparent);
+  --tw-prose-captions: color-mix(in srgb, var(--color-accent-contrast) 70%, transparent);
+  --tw-prose-code: var(--color-accent-contrast);
+  --tw-prose-pre-code: var(--color-accent-contrast);
+  --tw-prose-pre-bg: transparent;
+  --tw-prose-th-borders: color-mix(in srgb, var(--color-accent-contrast) 30%, transparent);
+  --tw-prose-td-borders: color-mix(in srgb, var(--color-accent-contrast) 30%, transparent);
+}
+
+@layer base {
+  html,
+  body {
+    height: 100%;
+    max-width: 100vw;
+    overflow-x: hidden;
+  }
+
+  * {
+    box-sizing: border-box;
+  }
+
+  body {
+    background-color: var(--color-bg);
+    color: var(--color-ink);
+  }
+
+  /* 套在全域而非個別元件，所有可捲動區域都自動套用同一套捲軸樣式。
+     Firefox 用標準屬性，其他瀏覽器要另外寫 ::-webkit-scrollbar。 */
+  * {
+    scrollbar-width: thin;
+    scrollbar-color: var(--color-scrollbar) transparent;
+  }
+
+  ::-webkit-scrollbar {
+    width: 10px;
+    height: 10px;
+  }
+
+  ::-webkit-scrollbar-track {
+    background: transparent;
+  }
+
+  ::-webkit-scrollbar-thumb {
+    background-color: var(--color-scrollbar);
+    border-radius: 9999px;
+    border: 2px solid transparent;
+    background-clip: padding-box;
+  }
+
+  ::-webkit-scrollbar-thumb:hover {
+    background-color: var(--color-scrollbar-hover);
+  }
+
+  ::-webkit-scrollbar-corner {
+    background: transparent;
+  }
+
+  /* Chrome/Edge 會強制套用自動填入的淡藍底色；用超長 transition 延遲讓它視覺上不會生效。 */
+  input:-webkit-autofill,
+  input:-webkit-autofill:hover,
+  input:-webkit-autofill:focus {
+    -webkit-text-fill-color: var(--color-ink);
+    caret-color: var(--color-ink);
+    transition:
+      background-color 600000s 0s,
+      color 600000s 0s;
+  }
+}

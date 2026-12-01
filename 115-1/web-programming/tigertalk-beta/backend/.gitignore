@@ -1,0 +1,14 @@
+config.php
+/uploads/
+
+404.html
+404/
+_next/
+_not-found/
+favicon.ico
+index.html
+index.txt
+__next.*.txt
+c/
+login/
+register/

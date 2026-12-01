@@ -1,0 +1,14 @@
+# Frontend (Next.js)
+frontend/node_modules/
+frontend/.next/
+frontend/out/
+frontend/next-env.d.ts
+
+# Backend secrets (see backend/.gitignore too)
+backend/config.php
+
+# Uploaded user files
+backend/uploads/
+
+# Editor / OS
+.DS_Store
